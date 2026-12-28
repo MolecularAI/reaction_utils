@@ -1,5 +1,7 @@
 import copy
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pandas as pd
 import pytest
@@ -138,3 +140,42 @@ def setup_stock():
         traverse(route.reaction_tree, stock)
 
     return wrapper
+
+
+@pytest.fixture
+def local_http_server(monkeypatch):
+    """
+    Serve canned responses on localhost, to exercise the real HTTP stack without internet
+
+    Fill `routes` with path -> (status, body); received requests are
+    recorded in `received` as (method, path, body)
+    """
+
+    class Handler(BaseHTTPRequestHandler):
+        def _respond(self):
+            request_body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            self.server.received.append((self.command, self.path, request_body))
+            status, body = self.server.routes.get(self.path, (404, b"not found"))
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        do_GET = _respond
+        do_POST = _respond
+
+        def log_message(self, *_):
+            pass
+
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.routes = {}
+    server.received = []
+    server.url = f"http://127.0.0.1:{server.server_port}"
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    thread.start()
+    yield server
+    server.shutdown()
+    server.server_close()
+    thread.join()

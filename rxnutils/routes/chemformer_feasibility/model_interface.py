@@ -85,7 +85,7 @@ class ChemformerReactionFeasibilityCalculator:
                 if response.status_code == requests.codes.ok:
                     break
 
-        if not response:
+        if response is None:
             raise ConnectionError(
                 "Could not retrieve Chemformer predictions. Could not connect."
             )
