@@ -234,6 +234,34 @@ def test_reaction_feasibility_score_status_not_ok(
     assert api_mock.call_count == 3
 
 
+def test_chemformer_api_request(local_http_server):
+    predictions = [{"output": ["COc1ccccc1", "x"], "lhs": [0.0, 0.0]}]
+    local_http_server.routes["/predict"] = (200, json.dumps(predictions).encode())
+    calculator = ChemformerReactionFeasibilityCalculator(
+        f"{local_http_server.url}/predict"
+    )
+    reaction = "CO.Clc1ccccc1>>COc1ccccc1"
+
+    feasibilities = calculator([reaction])
+
+    assert feasibilities == {reaction: pytest.approx(0.5)}
+    assert len(local_http_server.received) == 1
+    method, _, body = local_http_server.received[0]
+    assert method == "POST"
+    assert json.loads(body) == ["CO.Clc1ccccc1"]
+
+
+def test_chemformer_api_server_error(local_http_server):
+    local_http_server.routes["/predict"] = (500, b"model crashed")
+    calculator = ChemformerReactionFeasibilityCalculator(
+        f"{local_http_server.url}/predict"
+    )
+
+    with pytest.raises(ValueError, match="model crashed"):
+        calculator(["CO.Clc1ccccc1>>COc1ccccc1"])
+    assert len(local_http_server.received) == calculator.retries
+
+
 def test_read_and_write_ngram_collection(tmpdir):
     collection = NgramCollection(2, "dummy", {("a", "b"), ("a", "c")})
 

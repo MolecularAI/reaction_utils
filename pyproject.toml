@@ -14,7 +14,7 @@ packages = [
 
 [tool.poetry.dependencies]
 python = ">=3.9,<3.14"
-urllib3 = "^1.2.26"
+urllib3 = ">=1.26.20,<3.0.0"
 pandas = ">=1.0.0,<3.0.0"
 xxhash = "^3.0.0"
 rdchiral = "^1.1.0"
